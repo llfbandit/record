@@ -1,3 +1,7 @@
+## 2.0.1
+
+* fix(iOS): Crash when a take starts right after the audio session changes its rate (`format.sampleRate == hwFormat.sampleRate`).
+
 ## 2.0.0
 
 * chore: Merge `record_ios` and `record_macos` back into a single package again.
