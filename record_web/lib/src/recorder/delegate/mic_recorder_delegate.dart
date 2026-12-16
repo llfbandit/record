@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/foundation.dart';
 import 'package:record_platform_interface/record_platform_interface.dart';
@@ -191,7 +192,11 @@ class MicRecorderDelegate extends RecorderDelegate {
     RecordConfig config,
   ) async {
     await context.audioWorklet
-        .addModule('assets/packages/record_web/assets/js/record.worklet.js')
+        .addModule(
+          ui_web.assetManager.getAssetUrl(
+            'packages/record_web/assets/js/record.worklet.js',
+          ),
+        )
         .toDart;
 
     return web.AudioWorkletNode(
