@@ -1,6 +1,6 @@
 name: record_web
 description: Web specific implementation for record package called by record_platform_interface.
-version: 2.2.0
+version: 2.2.1
 homepage: https://github.com/llfbandit/record/tree/main/record_web
 
 environment:
