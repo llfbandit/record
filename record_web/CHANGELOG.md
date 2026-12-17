@@ -1,3 +1,6 @@
+## 2.2.1
+* fix: Load the WAVE/PCM worklet through the asset manager, so it follows `assetBase`.
+
 ## 2.2.0
 * feat: Handle audio route changes (`RecordConfig.audioRouteChange`) when the input device in use goes away.
 * feat: Report the end of each take (`onStopped`): why it ended, and its file.
