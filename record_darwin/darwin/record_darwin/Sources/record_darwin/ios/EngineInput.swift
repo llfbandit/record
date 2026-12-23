@@ -8,6 +8,8 @@ final class EngineInput: CaptureInput {
   let format: AVAudioFormat
 
   private let m_engine: AVAudioEngine
+  // The hardware format at the tap. With voice processing, it can differ from the tap format.
+  private let m_inputFormat: AVAudioFormat
   private let m_uid: String?
   private let m_usesVoiceProcessing: Bool
   private let m_observer: NSObjectProtocol
@@ -29,17 +31,18 @@ final class EngineInput: CaptureInput {
       // A new engine starts with voice processing off.
       if usesVoiceProcessing { try setVoiceProcessing(true, autoGain: config.autoGain, on: engine) }
 
-      let format = engine.inputNode.inputFormat(forBus: bus)
-      // A tap on this format would crash the app.
-      guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderError.noInputDevice }
-
+      // No format: a format read before the tap can be old after a rate change, and crash the app.
       engine.inputNode.installTap(
         onBus: bus,
         bufferSize: AVAudioFrameCount(config.streamBufferSize ?? 1024),
-        format: format
+        format: nil
       ) { buffer, _ in
         onBuffer(buffer)
       }
+      // What the tap gives. Zero when there is no input.
+      let format = engine.inputNode.outputFormat(forBus: bus)
+      guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderError.noInputDevice }
+      let inputFormat = engine.inputNode.inputFormat(forBus: bus)
       engine.prepare()
 
       // We listen last, so our own setup does not report a change.
@@ -50,7 +53,12 @@ final class EngineInput: CaptureInput {
       }
 
       return EngineInput(
-        engine: engine, uid: uid, format: format, usesVoiceProcessing: usesVoiceProcessing, observer: observer
+        engine: engine,
+        inputFormat: inputFormat,
+        uid: uid,
+        format: format,
+        usesVoiceProcessing: usesVoiceProcessing,
+        observer: observer
       )
     } catch {
       // Leave nothing behind: no tap, no voice processing.
@@ -61,12 +69,14 @@ final class EngineInput: CaptureInput {
 
   private init(
     engine: AVAudioEngine,
+    inputFormat: AVAudioFormat,
     uid: String?,
     format: AVAudioFormat,
     usesVoiceProcessing: Bool,
     observer: NSObjectProtocol
   ) {
     m_engine = engine
+    m_inputFormat = inputFormat
     m_uid = uid
     self.format = format
     m_usesVoiceProcessing = usesVoiceProcessing
@@ -75,9 +85,9 @@ final class EngineInput: CaptureInput {
 
   var isRunning: Bool { m_engine.isRunning }
 
-  // Still in the tap format, else starting it would crash the app. And still on the bound input.
+  // Still in the hardware format of the tap, else starting it fails. And still on the bound input.
   var isCurrent: Bool {
-    guard m_engine.inputNode.inputFormat(forBus: Self.bus).hasSameLayout(as: format) else { return false }
+    guard m_engine.inputNode.inputFormat(forBus: Self.bus).hasSameLayout(as: m_inputFormat) else { return false }
     guard let uid = m_uid, let now = IosInputRoute.currentUid() else { return true }
     return now == uid
   }

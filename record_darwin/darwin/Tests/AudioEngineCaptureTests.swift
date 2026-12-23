@@ -10,6 +10,7 @@ final class AudioEngineCaptureTests: XCTestCase {
     private let m_onBuffer: (AVAudioPCMBuffer) -> Void
     private(set) var isRunning = false
     var isCurrent = true
+    var failsToStart = false
     // Seconds it still holds. It sends them when it pauses, like HalInput.
     var held: Double = 0
 
@@ -18,7 +19,11 @@ final class AudioEngineCaptureTests: XCTestCase {
       m_onBuffer = onBuffer
     }
 
-    func start() throws { isRunning = true }
+    // Like AVAudioEngine, it fails to start on an input that moved.
+    func start() throws {
+      guard isCurrent, !failsToStart else { throw RecorderError.startFailed("No start.") }
+      isRunning = true
+    }
     func pause() {
       isRunning = false
       send(held)
@@ -106,6 +111,61 @@ final class AudioEngineCaptureTests: XCTestCase {
     XCTAssertEqual(failures, 0)
     // 16 bit mono at 16 kHz, for 2 s. The resamplers hold back a few frames.
     XCTAssertEqual(Double(bytes), 64000, accuracy: 64000 * 0.02)
+  }
+
+  // The input moved between open and start. The take starts on a new one.
+  func testAnInputThatMovedBeforeStartIsOpenedAgain() throws {
+    let formats = [
+      AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!,
+      AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!,
+    ]
+    var inputs: [FakeInput] = []
+    var bytes = 0
+    let capture = AudioEngineCapture(
+      config: makeConfig(encoder: "pcm16bits", sampleRate: 16000, numChannels: 1),
+      target: .stream,
+      input: InputTracker(route: FakeInputRoute(), devices: FakeDeviceRegistry()) {},
+      openInput: { _, onBuffer, _ in
+        let input = FakeInput(format: formats[inputs.count], onBuffer: onBuffer)
+        // The first one is old before it starts.
+        input.isCurrent = !inputs.isEmpty
+        inputs.append(input)
+        return input
+      },
+      onEvent: { event in
+        if case .chunk(let data) = event { bytes += data.count }
+      }
+    )
+
+    _ = try capture.start()
+    XCTAssertEqual(inputs.count, 2)
+    XCTAssertFalse(inputs[0].isRunning)
+    XCTAssertTrue(inputs[1].isRunning)
+    inputs[1].send(1)
+    _ = capture.stop(delete: false)
+
+    // The output follows the new format: 16 bit mono at 16 kHz, for 1 s.
+    XCTAssertEqual(Double(bytes), 32000, accuracy: 32000 * 0.02)
+  }
+
+  // An input that did not move: its start error is the take's error.
+  func testAStartErrorOnTheSameInputIsThrown() throws {
+    var opened = 0
+    let capture = AudioEngineCapture(
+      config: makeConfig(encoder: "pcm16bits", sampleRate: 16000, numChannels: 1),
+      target: .stream,
+      input: InputTracker(route: FakeInputRoute(), devices: FakeDeviceRegistry()) {},
+      openInput: { _, onBuffer, _ in
+        opened += 1
+        let input = FakeInput(format: AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!, onBuffer: onBuffer)
+        input.failsToStart = true
+        return input
+      },
+      onEvent: { _ in }
+    )
+
+    XCTAssertThrowsError(try capture.start())
+    XCTAssertEqual(opened, 1)
   }
 
   // What the input sends as it pauses was captured before the pause. It goes in the take.

@@ -55,7 +55,7 @@ final class AudioEngineCapture: CaptureEngine {
         m_feedFormat = engine.format
       }
 
-      try engine.start()
+      try startEngine()
       return negotiated.effective
     } catch {
       // Leave nothing behind: no engine, no file.
@@ -92,7 +92,7 @@ final class AudioEngineCapture: CaptureEngine {
       guard m_input.isAvailable else { throw RecorderError.noInputDevice }
 
       if m_engine?.isCurrent != true { try reopen(on: m_input.uid) }
-      try m_engine?.start()
+      try startEngine()
     } catch {
       // The device can go while we build on it.
       guard m_input.isAvailable else { throw RecorderError.noInputDevice }
@@ -106,7 +106,7 @@ final class AudioEngineCapture: CaptureEngine {
     try reopen(on: device?.id)
 
     // A paused take stays paused.
-    if !m_lock.withLock({ m_isPaused }) { try m_engine?.start() }
+    if !m_lock.withLock({ m_isPaused }) { try startEngine() }
   }
 
   @discardableResult
@@ -159,6 +159,17 @@ final class AudioEngineCapture: CaptureEngine {
     } catch {
       closeEngine()
       throw error
+    }
+  }
+
+  // The input can move between open and start. Then the engine fails, and we try once on a new one.
+  private func startEngine() throws {
+    do {
+      try m_engine?.start()
+    } catch {
+      guard m_engine?.isCurrent == false else { throw error }
+      try reopen(on: m_input.uid)
+      try m_engine?.start()
     }
   }
 

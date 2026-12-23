@@ -1,3 +1,7 @@
+## 2.0.1
+
+* fix(iOS): A recording started while the hardware sample rate changes (e.g. a Bluetooth headset) no longer crashes the app (#622).
+
 ## 2.0.0
 
 * chore: Merge `record_ios` and `record_macos` back into a single package again.
